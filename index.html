@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Burger-Navigation — eigenständige Komponente</title>
+<style>
+
+  /* =================================================================
+     SCHRIFTEN — aus dem Figma-Design: Prompt Black für Headlines,
+     Prompt Regular für Fließtext. Lokale Dateien, direkt neben dieser
+     HTML-Datei unter fonts/.
+     ================================================================= */
+  @font-face {
+    font-family: "Prompt";
+    src: url("fonts/Prompt-Black.ttf") format("truetype");
+    font-weight: 900;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "Prompt";
+    src: url("fonts/Prompt-Regular.ttf") format("truetype");
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+  }
+
+  html, body {
+    margin: 0;
+    /* Seitenhintergrund: dunkles Petrol (#001B24). Die Beschriftungs-
+       Badges der Navigation nutzen bewusst dieselbe Farbe (siehe
+       .bn-link-label). */
+    background: #001B24;
+  }
+
+  /* Einzige zentrale Stelle für den oberen Abstand der gesamten
+     Headerzeile (Kontaktdaten + Receipt-PNG links, Navigation
+     rechts). Sowohl .page-header-left als auch .bn-page-anchor leiten
+     ihre top-Position hiervon ab — der Versatz zwischen Kontaktdaten
+     und Burger/Receipt bleibt dabei immer automatisch erhalten (per
+     margin-top innerhalb der jeweiligen Gruppe, nicht als zweite
+     feste top-Zahl). Um den gesamten Header höher/tiefer zu setzen,
+     genügt es, ausschließlich diesen einen Wert zu ändern. */
+  :root {
+    --header-top: -8px;
+  }
+
+
+  /* =================================================================
+     KONTAKTDATEN + RECEIPT-PNG — gemeinsamer, links verankerter
+     Block (siehe .page-header-left weiter unten). Selber Font-Stack
+     und dieselbe Ink-Farbe wie die Navigation (jetzt #ffffff), damit es
+     sich nahtlos einfügt. Bewusst reiner Text — keine Icons, Labels
+     oder sonstige Elemente.
+     ================================================================= */
+  .page-contact {
+    position: relative;
+    /* pointer-events:auto überschreibt gezielt das pointer-events:none
+       von .page-header-left — ohne das wäre der Text zwar sichtbar,
+       aber nicht per Maus markierbar/kopierbar. */
+    pointer-events: auto;
+    user-select: text;
+    /* Vertikal auf derselben Ebene wie der geschlossene Burger und
+       das Receipt-PNG — Herleitung: Burger sitzt innerhalb der Bühne
+       bei lokal y=83.48px mit 95.04px Höhe, Textblock ist jetzt
+       41.2px hoch (2 Zeilen à 14px/1.4 Zeilenhöhe + 2px gap) →
+       Versatz zur oberen Kante des gemeinsamen Ankers =
+       83.48 + (95.04 − 41.2)/2 = 110.4px. */
+    margin-top: 110.4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-family: "Prompt", -apple-system, "Helvetica Neue", Arial, sans-serif;
+    font-weight: 400;
+    font-size: 14px;
+    line-height: 1.4;
+    color: #ffffff;
+  }
+
+  /* Mobile: Kontaktdaten verlassen den gemeinsamen Flex-Anker mit dem
+     Receipt-PNG (der nahm dort zu viel Platz weg) und werden
+     eigenständig ganz oben links fixiert — mit demselben 16px-Padding,
+     das auch der Hero-Text auf Mobile nutzt (--hero-text-inset).
+     z-index höher als die übrigen Header-Elemente (1000), damit die
+     Kontaktdaten wirklich über allem liegen. */
+  @media (max-width: 600px) {
+    .page-contact {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      margin-top: 0;
+      z-index: 2000;
+    }
+  }
+
+  /* Gemeinsamer, links verankerter Anker für Kontaktdaten und
+     Receipt-PNG. 24px Abstand entsteht strukturell über "gap", nicht
+     über von Hand berechnete Werte. */
+  .page-header-left {
+    position: fixed;
+    z-index: 1000;
+    top: var(--header-top);
+    left: 24px;
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
+    pointer-events: none;
+  }
+
+  /* =================================================================
+     BURGER-NAV-KOMPONENTE
+     ================================================================= */
+
+  #burger-nav-root {
+    --bn-ink: #ffffff;
+  }
+
+  /* Rechts verankerte Bühne — jetzt allein, ohne das Receipt-PNG
+     (das sitzt jetzt links neben den Kontaktdaten, siehe
+     .page-header-left oben). */
+  .bn-page-anchor {
+    position: fixed;
+    z-index: 1000;
+    top: var(--header-top);
+    right: 12px;
+    pointer-events: none;
+  }
+
+  .bn-stage {
+    position: relative;
+    width: 900px;
+    height: 340px;
+    pointer-events: none;
+    /* Wert wird richtungsabhängig per JS gesetzt (siehe PERSPECTIVE_OPEN/
+       PERSPECTIVE_CLOSE weiter unten) — Öffnen darf ausdrucksstärker
+       wirken, Schließen bewusst flacher/zurückhaltender. */
+  }
+
+  /* Eigenständiges, komplett statisches Element links neben den
+     Kontaktdaten (Link zum Lebenslauf-PDF, siehe .page-header-left
+     oben). Vollständig unabhängig vom Animationssystem — keine
+     Verbindung zu State Machine, 3D-Rotation oder Hover-Logik der
+     Zutaten, keine eigene Transition. Größe entspricht weiterhin
+     exakt dem GESCHLOSSENEN Burger (ca. 95×95px), damit es trotz der
+     neuen Position optisch zur selben Familie gehört. */
+  .bn-resume-link {
+    position: relative;
+    width: 95.04px;
+    height: 95.04px;
+    display: block;
+    flex-shrink: 0;
+    pointer-events: auto;
+    /* Vertikal auf derselben Ebene wie Kontaktdaten und Burger —
+       identische Herleitung wie zuvor (Burger sitzt bei lokal
+       y=83.48px innerhalb der Bühne). */
+    margin-top: 83.48px;
+  }
+
+  .bn-resume-link img {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .bn-resume-link:focus-visible {
+    outline: 2px solid var(--bn-ink);
+    outline-offset: 4px;
+  }
+
+
+  /* Jede Zutat: ein 400×400 "Kartenblatt". Position/Größe auf der
+     Bühne (translate + scale) wird pro Frame von JS geschrieben —
+     exakt dieselben Werte wie zuvor im SVG-Ansatz, nur jetzt als
+     CSS-transform statt SVG-transform-Attribut. */
+  .bn-ingredient {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 400px;
+    height: 400px;
+    transform-origin: 0 0;
+  }
+
+  /* Render-Reihenfolge im geschlossenen Zustand, einem echten Burger
+     entsprechend: oberer Bun oberste Ebene, unterer Bun unterste.
+     Reihenfolge von unten nach oben: Bun Bottom, Patty, Salat,
+     Bun Top. Bewusst über z-index statt über die DOM-Reihenfolge
+     gelöst — dadurch bleibt die Struktur, die von der Animations-
+     Logik per data-id angesprochen wird, komplett unangetastet. */
+  .bn-ingredient[data-id="bun-bottom"] { z-index: 1; }
+  .bn-ingredient[data-id="patty"]      { z-index: 2; }
+  .bn-ingredient[data-id="lettuce"]    { z-index: 3; }
+  .bn-ingredient[data-id="bun-top"]    { z-index: 6; }
+
+  /* Die eigentliche Flip-Karte: rotiert um die Y-Achse. Das ist die
+     EINZIGE bewegte 3D-Transformation im ganzen System. */
+  .bn-flip {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    -webkit-transform-style: preserve-3d;
+  }
+
+  /* Vorder- und Rückseite der Karte. backface-visibility:hidden ist
+     der ganze Trick: der Browser blendet jede Seite automatisch aus,
+     sobald sie von der Kamera weg zeigt — kein Opacity-Timing, keine
+     Crossfade-Fenster, keine Pinch-Kurve nötig. */
+  .bn-face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+
+  .bn-face--top {
+    /* Die Draufsicht ist die "Rückseite" der Karte — fest um 180°
+       vorgedreht. Erst wenn die Karte selbst 180° erreicht, zeigt
+       diese Seite aufrecht zur Kamera. Rotation um die X-Achse statt
+       Y-Achse — die Karte klappt jetzt von der oberen zur unteren
+       Kante (vertikal) statt von links nach rechts (horizontal). */
+    transform: rotateX(180deg);
+  }
+
+  .bn-face img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+  }
+
+  .bn-trigger {
+    position: absolute;
+    left: 786px;
+    top: 82px;
+    width: 88px;
+    height: 138px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    pointer-events: auto;
+    border-radius: 14px;
+  }
+
+  .bn-trigger:focus-visible {
+    outline: 2px solid var(--bn-ink);
+    outline-offset: 4px;
+  }
+
+  /* Der Link liegt jetzt INNERHALB von .bn-face--top und umschließt
+     das <img> direkt — die komplette sichtbare Fläche der Grafik ist
+     die Klickfläche, kein separates Textlabel mehr. Bewusst KEINE
+     eigene Opacity hier: die Grafik selbst bleibt allein durch
+     backface-visibility sichtbar/unsichtbar gesteuert (rotiert die
+     Karte, zeigt sie früh ihr Gesicht — deutlich vor Ende der
+     Bewegung). Nur die Klickbarkeit wird zusätzlich über
+     .bn-stage.is-open gesperrt, damit während der Bewegung selbst
+     noch nichts anklickbar ist, obwohl die Grafik schon zu sehen ist. */
+  .bn-link {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  /* Beschriftung unter dem Zutaten-Icon. Liegt innerhalb derselben
+     lokalen 400×400-Box wie das <img> (siehe .bn-ingredient/.bn-flip)
+     und wird dadurch automatisch von der bestehenden translate+scale-
+     Animation mitbewegt — keine eigene Positionslogik, kein Eingriff
+     ins JS nötig. */
+  .bn-link-label {
+    position: absolute;
+    /* Horizontal zentriert als schrumpfende Box (statt volle Breite +
+       text-align:center) — dadurch umschließt der Hintergrund nur den
+       Text selbst, nicht die ganze 400px-Breite. */
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    /* Vertikal auf Höhe der Mail-Adresse (erste Zeile der
+       Kontaktdaten) gebracht. Herleitung: Bühne liegt bei
+       top:var(--header-top)=-8px, Öffnen-Position der Zutat bei
+       y=-48px, Skalierung 0.32. Mail-Zeile liegt bei
+       -8 + 107.6 (margin-top von .page-contact) = 99.6px auf der
+       Seite. Aufgelöst nach dem lokalen top, das nach der Transform
+       auf 99.6px page-y abbildet:
+       (99.6 − (−8) − (−48)) / 0.32 = 486.25px. */
+    top: 486px;
+    font-family: "Prompt", -apple-system, "Helvetica Neue", Arial, sans-serif;
+    font-weight: 400;
+    /* 43.75px lokal ÷ Öffnen-Skalierung 0.32 = 14px tatsächliche
+       Bildschirmgröße — die Box wird per transform:scale(0.32)
+       verkleinert, ein direktes "14px" hier würde nur ~4.5px auf dem
+       Bildschirm ergeben. Padding/Radius unten sind aus demselben
+       Grund ebenfalls lokal hochgerechnet (÷0.32). */
+    font-size: 43.75px;
+    color: var(--bn-ink);
+    /* Gleiche Farbe wie der HTML-Hintergrund (siehe html,body oben). */
+    background: #001B24;
+    /* Sehr großer Wert statt einer berechneten Zahl — CSS deckelt
+       border-radius automatisch bei der halben Boxhöhe, das Ergebnis
+       ist zuverlässig maximal rund (Pillenform), unabhängig von der
+       genauen Text-/Boxgröße. */
+    border-radius: 9999px;
+    padding: 37.5px 78.1px;
+  }
+
+  /* Auf Mobile nutzt die Navigation eine komplett andere Transform
+     (openMobile: vertikale Kette statt horizontaler Reihe, siehe
+     INGREDIENTS im Skript weiter unten) — der lokale top-Wert oben
+     ist speziell auf die Desktop-Transform (y:-48) abgestimmt.
+
+     Horizontale Herleitung (diesmal gerechnet, nicht geschätzt):
+     Bühne ist rechts fix verankert (right:12px, Breite 900px),
+     Zutat liegt bei lokal x:830 → Abstand zum rechten Bildschirmrand
+     ist konstant 12 + (900−830) = 82px, UNABHÄNGIG von der
+     Fensterbreite (beide Seiten der Rechnung hängen am selben
+     rechten Fixpunkt). Das Label ist mit Padding geschätzt ca.
+     130–160px breit — deutlich mehr als die 82px Freiraum, hätte bei
+     left:0 also weiterhin rechts überstanden. Damit die rechte Kante
+     sicher innerhalb von 16px Abstand zum rechten Rand bleibt (bei
+     angenommenen 136px Breite, mit Puffer auf 160px):
+     lokal_left ≤ (66 − 160) / 0.32 ≈ −294px. Auf −300px abgerundet
+     für zusätzlichen Sicherheitsabstand. Nach links ist ohnehin viel
+     Luft (Label läge selbst bei −300px lokal noch komfortabel
+     innerhalb von 16px zum linken Rand, auch bei schmalen Screens).
+     Bewusst am selben 768px-Breakpoint wie MOBILE_QUERY in der
+     Navigations-Logik. */
+  @media (max-width: 768px) {
+    .bn-link-label {
+      top: 361px;
+      left: -206.25px;
+      transform: none;
+    }
+  }
+
+  .bn-link:focus-visible {
+    outline: 2px solid var(--bn-ink);
+    outline-offset: -3px;
+  }
+
+  .bn-stage.is-open .bn-link {
+    pointer-events: auto;
+  }
+
+  /* =================================================================
+     STARTSEITE / "ÜBER MICH" — Hero-Sektion nach Figma-Vorlage.
+     Bewusst NICHT in einem zentrierten max-width-Container, sondern
+     wie der Header selbst an den Viewport-Rändern verankert (left/
+     right in px) — damit Headline und Anmerkungen unabhängig von der
+     Fensterbreite an denselben Stellen sitzen wie die fixierten
+     Header-Elemente, mit denen sie optisch (die Pfeile) verbunden
+     sind. Kein zusätzlicher Top-Abstand ergänzt — der Nutzer hat
+     bestätigt, dass er im Figma-Export bereits berücksichtigt ist.
+     ================================================================= */
+  /* =================================================================
+     STARTSEITE / "ÜBER MICH" — Hero-Sektion.
+
+     Bewusst KEINE feste Pixel-Reproduktion der drei Figma-Frames mehr
+     (Desktop/Tablet/Phone) — die galten nur als Orientierung. Statt drei
+     starren Schnappschüssen: durchgehend fluide Werte über clamp(),
+     die bei JEDER Fensterbreite sauber skalieren, nicht nur an den drei
+     Referenzpunkten. Der Body-Text liegt im normalen Textfluss (nicht
+     mehr absolut positioniert) — dadurch kann er nie mit der Headline
+     kollidieren, unabhängig davon, wie hoch diese bei einer bestimmten
+     Breite gerade ausfällt. Zeilenabstand ist pro Variante einheitlich
+     (line-height als Verhältniszahl, kein Sondervalue pro Zeile mehr).
+     ================================================================= */
+  .hero {
+    position: relative;
+    width: 100%;
+    box-sizing: border-box;
+    /* --hero-inset-left dient nur noch als Desktop-Basiswert für
+       --hero-text-inset (Headline/Body-Rand). Thumb/Heart hängen jetzt
+       nicht mehr hieran, sondern direkt an der Textbox selbst (siehe
+       .hero-text, --headline-fs) — dadurch folgen sie automatisch,
+       auch wenn sich die Textbox durch Zentrierung/Fit-Content
+       verschiebt. */
+    --hero-inset-left: clamp(16px, 13vw, 190px);
+    --hero-text-inset: var(--hero-inset-left);
+    /* Fester statt vw-skalierender Wert: Die Headerzeile hat eine
+       feste Höhe, unabhängig von der Fensterbreite — ein vw-Wert
+       wurde bei mittleren Desktop-Breiten (~1024–1350px) zu klein und
+       ließ Text in die Headerzeile hineinragen. */
+    padding-top: 272px; /* +32px: Headline, Text, Daumen und Herz sitzen 32px tiefer */
+    padding-bottom: clamp(60px, 8vw, 120px);
+    overflow-x: clip;
+  }
+
+  /* Tablet/Phone: fester Textrand statt der Fluid-Formel — auf
+     ausdrücklichen Wunsch unabhängig von den Bildpositionen, die
+     vorerst unverändert bleiben. */
+  @media (max-width: 1024px) {
+    .hero { --hero-text-inset: 32px; }
+  }
+  @media (max-width: 600px) {
+    .hero { --hero-text-inset: 16px; padding-top: 304px; } /* Mobile: weitere +32px */
+
+    .hero-headline--narrow {
+      line-height: 1.14;
+    }
+  }
+
+  /* Gemeinsamer Wrapper für Headline + Body: schrumpft auf Desktop
+     auf die Breite des breiteren der beiden Inhalte (meist die
+     Headline) und wird als Ganzes zentriert. Beide Kinder bleiben
+     innerhalb des Wrappers normale, linksbündige Blöcke — dadurch
+     teilen sie sich garantiert denselben linken Rand, unabhängig
+     davon, welcher gerade breiter ist. Für Tablet/Phone im späteren
+     Breakpoint-Block zurückgesetzt (volle Breite, fester Einzug). */
+  .hero-text {
+    position: relative;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto;
+    /* Von Headline UND Thumb/Heart gemeinsam genutzt — dadurch bleiben
+       die Bilder exakt im selben Verhältnis zur Textgröße, bei jeder
+       Fensterbreite, ohne zwei Werte synchron halten zu müssen. */
+    --headline-fs: clamp(64px, 11.8vw, 170px);
+  }
+
+  .hero-headline {
+    position: relative;
+    margin: 0 0 clamp(28px, 4vw, 56px);
+    font-family: "Prompt", -apple-system, "Helvetica Neue", Arial, sans-serif;
+    font-weight: 900;
+    color: #ffffff;
+    letter-spacing: -0.01em;
+  }
+
+  .hero-headline--wide,
+  .hero-headline--narrow {
+    font-size: var(--headline-fs);
+    line-height: 1.13;
+  }
+
+  .hero-headline--narrow {
+    display: none;
+  }
+
+  .hero-headline__line {
+    display: block;
+    white-space: nowrap;
+  }
+
+  /* Einrückung von "but I" — gilt wieder für alle Breiten (Desktop
+     wie Tablet/Phone), relativ zur aktuellen Schriftgröße (em), damit
+     sie bei jeder Fensterbreite proportional mitskaliert. */
+  /* Akzentfarbe für einzelne Wörter der Headline ("AI", "human made"). */
+  .hero-accent {
+    color: #ff7e00;
+  }
+
+  .hero-headline__line--but {
+    margin-left: 0.85em;
+  }
+
+  /* Platzhalter innerhalb der ersten Zeile, damit der Text dem
+     absolut positionierten Daumen-Bild Platz lässt, statt darunter
+     hindurchzulaufen. Relativ zur Schriftgröße statt fester Pixelwert,
+     damit die Lücke mit dem Daumen mitskaliert. */
+  .hero-headline__spacer {
+    display: inline-block;
+    width: 1.75em;
+  }
+
+  /* Thumb: dezentes Wackeln, immer in derselben Reihenfolge
+     0° → -30° → 30° → 0°, langsam und in Dauerschleife. Heart:
+     sanftes Auf-und-ab-Schweben um ein paar Pixel. Beide Animationen
+     laufen bewusst mit unterschiedlicher Dauer (8s / 6s), damit sie
+     sich nicht synchron/mechanisch anfühlen, sondern organischer
+     wirken. */
+  @keyframes hero-thumb-rock {
+    0%   { transform: rotate(0deg); }
+    33%  { transform: rotate(-3deg); }
+    66%  { transform: rotate(3deg); }
+    100% { transform: rotate(0deg); }
+  }
+
+  @keyframes hero-heart-float {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-14px); }
+  }
+
+  .hero-thumb,
+  .hero-heart {
+    position: absolute;
+    /* Eigene font-size, damit die em-Werte unten sich auf dieselbe
+       Größe wie die Headline beziehen (nicht auf eine ererbte
+       Body-Textgröße) — so bleiben die Bilder an der Textstelle
+       "kleben", unabhängig von Fensterbreite/Schriftgröße. */
+    font-size: var(--headline-fs);
+    z-index: 1;
+  }
+
+  .hero-thumb {
+    animation: hero-thumb-rock 8s ease-in-out infinite;
+  }
+
+  .hero-heart {
+    animation: hero-heart-float 6s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-thumb,
+    .hero-heart {
+      animation: none;
+    }
+  }
+
+  /* Sitzt in der Lücke von Zeile 1 ("I ␣ AI,") — die Lücke selbst
+     reserviert der .hero-headline__spacer (1.75em, siehe oben), der
+     Daumen wird direkt darüber gelegt, leicht nach oben herausragend
+     erlaubt (wie im Referenz-Layout). Größe (width/height) bewusst
+     unverändert gegenüber vorher. Werte gelten für Desktop UND Tablet
+     (beide teilen dieselbe --headline-fs-Formel) — dadurch skaliert
+     eine Verschiebung in em automatisch proportional auf Tablet mit,
+     ohne separaten Wert. Phone hat unten einen eigenen Override. */
+  .hero-thumb {
+    left: 0.08em;
+    top: -0.71em;
+    width: clamp(90px, 25vw, 354px);
+    height: clamp(90px, 25vw, 354px);
+  }
+
+  /* Überbrückt das Ende von Zeile 2 ("but I") und den Anfang von
+     Zeile 3 ("human made") — Position relativ zur Textbox, nicht mehr
+     zur ganzen Bühne. Größe (width/height) bewusst unverändert.
+     Gilt für Desktop UND Tablet, siehe Kommentar bei .hero-thumb.
+     top zusätzlich um ~150px höher gesetzt (≈0.88em bei 170px
+     Referenz-Schriftgröße), ausgehend vom Stand nach der
+     Mobile-Vergrößerung (0.96em). */
+  .hero-heart {
+    left: 3.03em;
+    top: 0.08em;
+    width: clamp(90px, 28vw, 400px);
+    height: clamp(90px, 28vw, 400px);
+  }
+
+  /* Nur Desktop (>1024px): Heart 32px weiter nach rechts. Tablet und
+     Phone behalten ihre Position. */
+  @media (min-width: 1025px) {
+    .hero-heart {
+      left: calc(3.03em + 32px);
+    }
+  }
+
+  /* Nur Tablet (601–1024px): Heart 20px weiter nach rechts. */
+  @media (min-width: 601px) and (max-width: 1024px) {
+    .hero-thumb {
+      top: calc(-0.71em - 16px); /* Tablet: Daumen 16px höher */
+    }
+    .hero-heart {
+      left: calc(3.03em + 20px);
+      top: calc(0.08em + 24px); /* Tablet: Herz 24px tiefer */
+    }
+  }
+
+  .hero-body {
+    max-width: 46em;
+    margin: 0;
+    font-family: "Prompt", -apple-system, "Helvetica Neue", Arial, sans-serif;
+    font-weight: 400;
+    font-size: clamp(14px, 1.4vw, 17px);
+    line-height: 1.4;
+    color: #ffffff;
+  }
+
+  .hero-note {
+    /* fixed statt absolute: bleibt beim Scrollen an derselben Stelle
+       auf dem Bildschirm stehen, statt mit dem Seiteninhalt
+       mitzulaufen. top-Wert unverändert — bei Scroll-Position 0 war
+       die Bildschirmposition ohnehin identisch zur vorherigen
+       absoluten Position, da .hero direkt am Seitenanfang beginnt. */
+    position: fixed;
+    top: 140px;
+    width: clamp(90px, 15vw, 150px);
+    z-index: 2;
+  }
+
+  .hero-note--resume { left: clamp(0px, 2vw, 32px); }
+
+  /* Nur Desktop (>1024px): Lebenslauf-Notiz 10px tiefer. */
+  @media (min-width: 1025px) {
+    .hero-note--resume { top: 150px; }
+  }
+
+  /* Tablet und Phone (<=1024px): Lebenslauf-Notiz 100px weiter rechts. */
+  @media (max-width: 1024px) {
+    .hero-note--resume { left: calc(clamp(0px, 2vw, 32px) + 100px); top: 124px; }
+  }
+  /* Nur Tablet (601-1024px): Lebenslauf-Notiz zusaetzlich 24px weiter rechts. */
+  @media (min-width: 601px) and (max-width: 1024px) {
+    .hero-note--resume { left: calc(clamp(0px, 2vw, 32px) + 124px); }
+  }
+  /* Burger-Notiz: Anzeigegröße verdoppelt (Rand rechts und top bleiben). */
+  .hero-note--menu   { right: clamp(0px, 2vw, 32px); width: clamp(180px, 30vw, 300px); }
+
+  /* Unterhalb von 1024px übernimmt die vierzeilige Variante
+     ("human"/"made" getrennt) — bewusst so hoch angesetzt, dass
+     bereits Tablet-Breiten (z. B. 744px) die schmale, telefonartige
+     Struktur bekommen statt der Desktop-Struktur. Das ist eine
+     bewusste, manuell gesetzte Zeilenumbruch-Struktur (kein
+     automatischer Fließtext), weil Thumb/Heart an festen Wörtern
+     überlappen sollen. Innerhalb jeder Variante skaliert aber alles
+     stufenlos über clamp(), nicht nur an dieser einen Stelle. */
+  @media (max-width: 1024px) {
+    .hero-headline--wide   { display: none; }
+    .hero-headline--narrow { display: block; }
+
+    /* Geschrumpfte, zentrierte Box gilt nur für Desktop (siehe
+       Basis-Regel oben) — Tablet/Phone bleiben bei voller Breite mit
+       festem, linksbündigem Einzug für den ganzen Wrapper (Headline
+       UND Body gemeinsam), wie zuvor. */
+    .hero-text {
+      width: auto;
+      max-width: none;
+      margin-left: var(--hero-text-inset);
+      margin-right: var(--hero-text-inset);
+    }
+  }
+
+  /* Eigene (kleinere) Schriftgröße nur unterhalb von 600px — auf
+     Tablet-Breiten (601–1024px) gilt weiterhin dieselbe Formel wie am
+     Desktop. Steht bewusst NACH der .hero-text-Basisregel (die
+     --headline-fs zuerst setzt), sonst würde die spätere,
+     unbedingte Basisregel diesen Override wieder überschreiben.
+     Thumb/Heart nutzen dieselbe Variable und schrumpfen automatisch
+     mit, ohne eigenen Override. */
+  @media (max-width: 600px) {
+    .hero-text { --headline-fs: clamp(48px, 20vw, 100px); }
+
+    /* Position: um weitere 20px höher und 12px nach links versetzt
+       (≈0,2em bzw. 0,12em bei 100px Referenzschriftgröße). */
+    .hero-thumb {
+      left: 0.23em;
+      top: calc(-0.48em - 16px);
+      width: clamp(140px, 38vw, 354px);
+      height: clamp(140px, 38vw, 354px);
+    }
+
+    /* Heart: eigener Versatz, jetzt zusätzlich 20px höher und 12px
+       nach links. */
+    .hero-heart {
+      left: 3.18em;
+      top: 0.84em;
+      width: clamp(150px, 40vw, 400px);
+      height: clamp(150px, 40vw, 400px);
+    }
+  }
+
+  /* Verlauf bei geöffnetem Menü. Desktop/Tablet (>768px): oben schwarz →
+     unten transparent. Mobile (<=768px, vertikale Menükette): rechts
+     schwarz → links transparent. Liegt über dem Seiteninhalt (inkl.
+     Notizen), aber unter Header/Navigation/Receipt (z-index 1000).
+     Blendet mit dem Schließen des Menüs wieder aus. Fängt selbst keine
+     Klicks ab; der Klick auf den Seiteninhalt wird per document-Handler
+     im Skript ausgewertet und schließt das Menü. */
+  .nav-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    pointer-events: none;
+    background: linear-gradient(to bottom, #000000 0%, rgba(0, 0, 0, 0) 100%);
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  body.nav-open .nav-scrim { opacity: 1; }
+  @media (max-width: 768px) {
+    .nav-scrim {
+      background: linear-gradient(to left, #000000 0%, rgba(0, 0, 0, 0) 100%);
+    }
+  }
+
+
+  /* Dezente Körnung über der gesamten Seite (inkl. Navigationslabels,
+     damit deren Hintergrund nicht glatt neben dem körnigen Grund steht).
+     Reines CSS/SVG-Rauschen, keine Bilddatei. Stärke über opacity. */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    pointer-events: none;
+    opacity: 0.07;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n' x='0' y='0' width='100%25' height='100%25'><feTurbulence type='fractalNoise' baseFrequency='0.62' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+    background-size: 220px 220px;
+  }
+
+</style>
+</head>
+<body>
+
+  <!-- Mobile: Verlauf (rechts schwarz → links transparent), solange das
+       Burgermenü offen ist. Rein dekorativ, fängt keine Klicks ab. -->
+  <div class="nav-scrim" aria-hidden="true"></div>
+
+  <div class="page-header-left">
+    <!-- Receipt-PNG, Link zum Lebenslauf-PDF. Vollständig unabhängig
+         vom Animationssystem, keine eigene Transition. -->
+    <a class="bn-resume-link" href="2026_Hillebrand-Madita_CV.pdf"
+       target="_blank" rel="noopener noreferrer" aria-label="Lebenslauf öffnen (PDF, neuer Tab)">
+      <img src="images/receipt.png" alt="">
+    </a>
+
+    <div class="page-contact">
+      <span>maditahillebrand@web.de</span>
+      <span>0163 1290595</span>
+    </div>
+  </div>
+
+  <div id="burger-nav-root">
+
+    <div class="bn-page-anchor">
+
+    <div class="bn-stage" data-bn-stage>
+
+      <!-- ============================================================
+           Vier Zutaten-Karten. Jede ist ein .bn-flip mit zwei
+           .bn-face-Kindern (Vorderseite = Seitenansicht, Rückseite =
+           Draufsicht, fest um 180° vorgedreht). Beide Seiten sind
+           reine <img>-Elemente (PNG) — kein Inline-SVG mehr im
+           Markup. Die Drehung der gesamten Karte (0°→180°) ist die
+           einzige Perspektivwechsel-Logik — kein Opacity-Timing nötig.
+           ============================================================ -->
+
+      <div class="bn-ingredient" data-id="bun-bottom">
+        <div class="bn-flip" data-bn-flip>
+          <div class="bn-face bn-face--side">
+            <img src="images/burger_bun_bottom.png" alt="">
+          </div>
+          <div class="bn-face bn-face--top">
+            <img src="images/bun_bottom.png" alt="">
+          </div>
+        </div>
+      </div>
+
+      <div class="bn-ingredient" data-id="patty">
+        <div class="bn-flip" data-bn-flip>
+          <div class="bn-face bn-face--side">
+            <img src="images/burger_patty.png" alt="">
+          </div>
+          <div class="bn-face bn-face--top">
+            <a class="bn-link" href="https://www.figma.com/proto/RKmzaFbjZjnFosuAPyrtGC/2026_Website?node-id=11-9&amp;t=EqEhc8SpCTZYywfD-1" target="_blank" rel="noopener noreferrer" data-ingredient="patty" aria-label="Über mich">
+              <img data-ingredient="patty" src="images/patty.png"
+                   data-normal="images/patty.png" data-bite="images/patty_bitten.png" alt="">
+              <span class="bn-link-label">Über mich</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="bn-ingredient" data-id="lettuce">
+        <div class="bn-flip" data-bn-flip>
+          <div class="bn-face bn-face--side">
+            <img src="images/burger_salad.png" alt="">
+          </div>
+          <div class="bn-face bn-face--top">
+            <a class="bn-link" href="https://www.figma.com/proto/RKmzaFbjZjnFosuAPyrtGC/2026_Website?node-id=75-2&amp;t=EqEhc8SpCTZYywfD-1" target="_blank" rel="noopener noreferrer" data-ingredient="lettuce" aria-label="Portfolio">
+              <img data-ingredient="lettuce" src="images/salad.png"
+                   data-normal="images/salad.png" data-bite="images/salad_bitten.png" alt="">
+              <span class="bn-link-label">Portfolio</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="bn-ingredient" data-id="bun-top">
+        <div class="bn-flip" data-bn-flip>
+          <div class="bn-face bn-face--side">
+            <img src="images/burger_bun_top.png" alt="">
+          </div>
+          <div class="bn-face bn-face--top">
+            <img src="images/bun_top.png" alt="">
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="bn-trigger" data-bn-trigger
+              aria-expanded="false" aria-label="Menü öffnen"></button>
+
+    </div>
+
+    </div>
+
+  </div>
+
+  <!-- =================================================================
+       STARTSEITE / "ÜBER MICH" — nach Figma-Vorlage. Alle vier
+       Bild-Assets (heart.png, thumb.png, Lebenslauf_text.png,
+       Burger_text.png) unverändert aus dem Export übernommen.
+       ================================================================= -->
+  <main class="hero">
+
+    <img class="hero-note hero-note--resume" src="images/Lebenslauf_text.png" alt="Pfeil zum Lebenslauf-Link oben in der Kopfzeile">
+    <img class="hero-note hero-note--menu" src="images/Burger_text.png" alt="Pfeil zur Burger-Navigation oben in der Kopfzeile">
+
+    <!-- Gemeinsamer Wrapper für Headline + Body-Text: die Zentrierung
+         auf Desktop passiert jetzt HIER (nicht mehr einzeln auf der
+         Headline), damit beide garantiert denselben linken Rand
+         teilen, unabhängig davon, welcher der beiden gerade breiter
+         ist. -->
+    <div class="hero-text">
+
+      <!-- Thumb/Heart sitzen jetzt IM Text-Wrapper (nicht mehr auf
+           Bühnen-Ebene) — sie sind visuelle Platzhalter für fehlende
+           Wörter im Satz "I (thumb) AI, but I (heart) human made",
+           keine freistehende Deko. Positionierung über em-Werte,
+           gekoppelt an dieselbe Schriftgröße wie die Headline (siehe
+           --headline-fs weiter unten im CSS) — dadurch bleiben sie
+           an der Textstelle "kleben", auch wenn Textbox/Schriftgröße
+           sich mit der Fensterbreite ändern. -->
+      <img class="hero-thumb" src="images/thumb.png" alt="">
+      <img class="hero-heart" src="images/heart.png" alt="">
+
+      <h1 class="hero-headline hero-headline--wide">
+        <span class="hero-headline__line">I<span class="hero-headline__spacer"></span><span class="hero-accent">AI</span>,</span>
+        <span class="hero-headline__line hero-headline__line--but">but I</span>
+        <span class="hero-headline__line"><span class="hero-accent">human made</span></span>
+      </h1>
+
+      <!-- Phone-Variante: eigene Zeilenumbruch-Struktur, weil "human made"
+           auf schmalen Screens in zwei eigene Zeilen umbricht — die
+           Einrückung von "but I" gilt jetzt aber genauso wie bei der
+           breiten Variante (dieselbe --but-Klasse, per em skalierend).
+           Ein-/Ausblenden per Media Query, siehe CSS. -->
+      <h1 class="hero-headline hero-headline--narrow">
+        <span class="hero-headline__line">I<span class="hero-headline__spacer"></span><span class="hero-accent">AI</span>,</span>
+        <span class="hero-headline__line hero-headline__line--but">but I</span>
+        <span class="hero-headline__line"><span class="hero-accent">human</span></span>
+        <span class="hero-headline__line"><span class="hero-accent">made</span></span>
+      </h1>
+
+      <p class="hero-body">
+        Ich nutze KI ganz bewusst als Werkzeug, um meinen Workflow effizienter zu gestalten, Aufgaben schneller umzusetzen und mich zu neuen Ideen und Perspektiven inspirieren zu lassen. Gleichzeitig ist es mir wichtig, mir meine eigene Kreativität zu bewahren, weiterhin selbst zu denken und aktiv am Entstehungsprozess beteiligt zu sein. Denn KI soll für mich kreatives Denken ergänzen und neue Möglichkeiten eröffnen, nicht ersetzen. Genau darin sehe ich auch einen wichtigen Gegenpol zur zunehmenden Flut an austauschbarem KI-Slop.
+      </p>
+
+    </div>
+
+  </main>
+
+
+<script>
+/**
+ * Burger-Navigation — eigenständige Komponente.
+ * Perspektivwechsel über echte CSS-3D-Rotation (rotateX), nicht über
+ * Crossfade/Blend/Pseudo-3D. Siehe Analyse im Chat für die Begründung.
+ */
+function initBurgerNav(root) {
+
+  const DURATION = 650; // ms — Basisdauer jeder Zutaten-Bewegung
+
+  // closed/open tragen jetzt vier Werte: x, y, Skalierung UND den
+  // Rotationswinkel der Flip-Karte (0° = Seitenansicht zeigt zur
+  // Kamera, 180° = Draufsicht zeigt zur Kamera). Alle vier laufen
+  // durch dieselbe Easing-Kurve — der Rotationswinkel ist einfach
+  // eine vierte Bewegungsachse, keine separate Systematik mehr.
+  //
+  // Die y-Werte im geschlossenen Zustand ergeben sich aus festen,
+  // pro Übergang gewählten Überlappungswerten (in Bühnen-Pixeln):
+  // Bun Top→Tomato 3.5px, Tomato→Käse 1.2px, Käse→Patty 1.5px,
+  // Patty→Salat 3.0px, Salat→Bun Bottom 2.5px. Bewusst NICHT eine
+  // einheitliche globale Stauchung um einen Mittelpunkt (das hatte
+  // den großen Bun — mit 39.6px Eigenhöhe rund fünfmal so hoch wie
+  // der 6.6px dünne Käse — proportional viel weiter in die dünnen
+  // Zutaten hineingezogen als diese vertragen: der Bun reichte bis
+  // in den Käse hinein). Jeder Übergang bekommt stattdessen einen
+  // eigenen, auf die jeweils dünnere Nachbarzutat abgestimmten Wert.
+  //
+  // Reihenfolge — identisch für den geschlossenen Stapel (y-Position,
+  // oben nach unten) UND die geöffnete Flatlay-Reihe (x-Position,
+  // links nach rechts), damit die Transition logisch nachvollziehbar
+  // bleibt: dieselbe Zutat landet beim Öffnen an der Stelle, die ihrer
+  // Position im Burger entspricht.
+  //
+  //   1. Bun Top   2. Patty   3. Salat   4. Bun Bottom
+  //
+  // Käse und Tomate wurden komplett entfernt (Markup, Farbverläufe,
+  // z-index, Nav-Links, Konfiguration). Die verbleibenden open.x-Werte
+  // von Patty und Salat sind neu berechnet — gleichmäßig zwischen
+  // Bun Top (26) und Bun Bottom (726) verteilt (Schrittweite 700/3 ≈
+  // 233.3px) — sonst wäre an den freigewordenen Stellen eine große
+  // Lücke in der Flatlay-Reihe entstanden. Alle übrigen Werte (Delay,
+  // Overshoot, Lift, geschlossene Position) unverändert.
+  // openMobile: zweiter Positions-Datensatz für die Touch-Variante.
+  // Gleiches Prinzip wie "open", nur gespiegelt: bei "open" ist y bei
+  // allen vier Zutaten identisch (-48) und nur x unterscheidet sich
+  // (horizontale Reihe) — bei "openMobile" ist jetzt x bei allen
+  // identisch (830) und y steigt pro Zutat (vertikale Kette,
+  // Schrittweite 156px). x=830 ist bewusst so gewählt, dass die
+  // Karten (128px Anzeigebreite bei s:0.32) rechts über den Viewport-
+  // Rand hinausragen, exakt wie sie am Desktop oben herausragen (dort
+  // über negatives y, hier über ein x jenseits der eigentlichen
+  // 900px-Bühnenbreite — schadet nicht, da nichts geclippt wird).
+  // delay/overshoot/lift bleiben dieselben Werte wie bei "open" —
+  // das ist bewusst keine zweite Zutaten-Persönlichkeit, nur eine
+  // andere Zielposition.
+  const INGREDIENTS = [
+    { id: "bun-top",    closed: { x: 782.48, y: 83.48, s: 0.2376, a: 0 },
+      open:       { x: 26,  y: -48, s: 0.32, a: 180 },
+      openMobile: { x: 830, y: 90,  s: 0.32, a: 180 },
+      delay: 0,  overshoot: 0.035, lift: 16 },
+
+    { id: "patty",      closed: { x: 782.48, y: 83.48, s: 0.2376, a: 0 },
+      open:       { x: 259.3, y: -48, s: 0.32, a: 180 },
+      openMobile: { x: 830,   y: 246, s: 0.32, a: 180 },
+      delay: 45, overshoot: 0.035 },
+
+    // Salat: größerer Überschwinger-Anteil = "federt leicht"
+    { id: "lettuce",    closed: { x: 782.48, y: 83.48, s: 0.2376, a: 0 },
+      open:       { x: 492.7, y: -48, s: 0.32, a: 180 },
+      openMobile: { x: 830,   y: 402, s: 0.32, a: 180 },
+      delay: 15, overshoot: 0.09 },
+
+    { id: "bun-bottom", closed: { x: 782.48, y: 83.48, s: 0.2376, a: 0 },
+      open:       { x: 726, y: -48, s: 0.32, a: 180 },
+      openMobile: { x: 830, y: 558, s: 0.32, a: 180 },
+      delay: 10, overshoot: 0.035 },
+  ];
+
+  // Ein Breakpoint für Layout UND Interaktion (bewusste Vereinfachung,
+  // im Chat besprochen): unter 768px gilt Touch-Verhalten und die
+  // vertikale Anordnung. Wird bei jedem Öffnen/Schließen frisch
+  // abgefragt, nicht einmalig beim Laden zwischengespeichert — ein
+  // Rotieren des Geräts wirkt sich dadurch auf die NÄCHSTE Interaktion
+  // korrekt aus (keine Behandlung eines Breakpoint-Wechsels MITTEN in
+  // einer laufenden Animation in dieser Fassung).
+  const MOBILE_QUERY = "(max-width: 768px)";
+  function isMobileLayout() {
+    return window.matchMedia(MOBILE_QUERY).matches;
+  }
+
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const stageEl   = root.querySelector("[data-bn-stage]");
+  const triggerEl = root.querySelector("[data-bn-trigger]");
+
+  const maxDelay = Math.max(...INGREDIENTS.map((c) => c.delay));
+  INGREDIENTS.forEach((c) => { c.reverseDelay = maxDelay - c.delay; });
+
+  // -----------------------------------------------------------------
+  // EXPLIZITE STATE MACHINE — unverändert gegenüber den vorigen
+  // Versionen (Übergangstabelle, Interrupt-Verhalten). Geändert hat
+  // sich ausschließlich, WAS animiert wird, nicht WIE Zustände
+  // ineinander übergehen.
+  // -----------------------------------------------------------------
+  const STATES = { CLOSED: "closed", OPENING: "opening", OPEN: "open", CLOSING: "closing" };
+  let state = STATES.CLOSED;
+
+  // -----------------------------------------------------------------
+  // easePremium(t, overshoot) — unverändert: zweiphasiges,
+  // deterministisches Easing, weiche Verzögerung dann kurzes
+  // Einschwingen. Treibt jetzt x, y, Skalierung UND den Rotations-
+  // winkel gemeinsam über denselben "eased"-Wert an.
+  // -----------------------------------------------------------------
+  const SETTLE_AT = 0.72;
+
+  function easeOutQuint(x) {
+    return 1 - Math.pow(1 - x, 5);
+  }
+
+  function easeInOutCubic(x) {
+    return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  }
+
+  function easePremium(t, overshoot) {
+    if (t <= SETTLE_AT) {
+      const local = t / SETTLE_AT;
+      return easeOutQuint(local) * (1 + overshoot);
+    }
+    const local = (t - SETTLE_AT) / (1 - SETTLE_AT);
+    const peak = 1 + overshoot;
+    return peak + (1 - peak) * easeInOutCubic(local);
+  }
+
+  function liftBump(t) {
+    const x = Math.min(t / 0.5, 1);
+    return Math.sin(Math.PI * x);
+  }
+
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+  // -----------------------------------------------------------------
+  // Laufzeit-Zustand pro Zutat. EIN "from→to"-Objekt mit vier Feldern
+  // (x, y, s, a) statt vorher getrennter pos/blend-Systeme — die
+  // 3D-Rotation ist keine Sonderbehandlung mehr, sondern läuft im
+  // selben Snapshot-Mechanismus wie Position und Skalierung. Ein
+  // Interrupt mitten in der Drehung friert den aktuellen Winkel genau
+  // so ein wie die aktuelle Position — nahtlos, nie ein Sprung.
+  // -----------------------------------------------------------------
+  const rig = INGREDIENTS.map((cfg) => {
+    const ingredientEl = stageEl.querySelector(`.bn-ingredient[data-id="${cfg.id}"]`);
+    return {
+      cfg,
+      ingredientEl,
+      flipEl: ingredientEl.querySelector("[data-bn-flip]"),
+      pos: { from: { ...cfg.closed }, to: { ...cfg.closed }, current: { ...cfg.closed } },
+      opening: true, // wird in startTransition() je Richtung gesetzt
+      startTime: 0,
+      finishTime: 0,
+    };
+  });
+
+  // -----------------------------------------------------------------
+  // INTENSITÄT NACH RICHTUNG — der Burger ist das Markenzeichen der
+  // Seite und soll präzise wirken, nicht verspielt. Öffnen darf
+  // ausdrucksstärker bleiben; Schließen ist bewusst zurückhaltender.
+  // Architektur/Ablauf (Zeitfenster, Reihenfolge, State Machine)
+  // bleiben für beide Richtungen identisch — nur diese zwei
+  // Intensitäts-Parameter unterscheiden sich:
+  //
+  //   1. Überschwinger: beim Schließen vollständig entfernt (×0),
+  //      dadurch auch automatisch ruhigere Skalierung, da x/y/s/a
+  //      gemeinsam über denselben Überschwinger-Wert laufen.
+  //   2. Perspektive: beim Schließen deutlich flacher (6000px statt
+  //      2600px) — dieselbe 180°-Drehung (der Winkel selbst ist aus
+  //      dem Flip-Card-Prinzip heraus fix, siehe Kommentar unten)
+  //      wirkt dadurch erheblich unauffälliger, fast wie ein sanftes
+  //      Ineinanderfügen statt eines sichtbaren Umdrehens.
+  // -----------------------------------------------------------------
+  const CLOSE_OVERSHOOT_SCALE = 0;
+  const PERSPECTIVE_OPEN  = 2600;
+  const PERSPECTIVE_CLOSE = 6000;
+
+  // -----------------------------------------------------------------
+  // PERSPEKTIVWECHSEL — echte CSS-3D-Rotation. Keine Opacity-Logik,
+  // kein Blend, kein Pseudo-3D-Pinch mehr: backface-visibility:hidden
+  // (siehe CSS) sorgt strukturell dafür, dass immer nur eine Seite
+  // der Karte sichtbar ist. applyFrame setzt nur noch zwei CSS-
+  // Transforms pro Frame.
+  // -----------------------------------------------------------------
+  function applyFrame(entry, now) {
+    const { pos, cfg, ingredientEl, flipEl } = entry;
+    const rawT = clamp01((now - entry.startTime) / DURATION);
+    const overshoot = entry.opening ? cfg.overshoot : cfg.overshoot * CLOSE_OVERSHOOT_SCALE;
+    const eased = easePremium(rawT, overshoot);
+
+    const x = pos.from.x + (pos.to.x - pos.from.x) * eased;
+    let   y = pos.from.y + (pos.to.y - pos.from.y) * eased;
+    const s = pos.from.s + (pos.to.s - pos.from.s) * eased;
+
+    // Rotation bewusst NICHT über dieselbe Kurve wie die Position:
+    // easePremium ist stark vorne geladen (easeOutQuint-Charakter) —
+    // die Zutat steht schon bei ca. 40% der Laufzeit fast vollständig
+    // an ihrer Zielposition. Eine Rotation, die (wie zuvor) linear
+    // über die volle Dauer verteilt ist, dreht dadurch noch weiter,
+    // NACHDEM die Zutat schon fast angekommen ist — das liest sich
+    // als "kommt an, klappt dann sichtbar um", der klassische
+    // Flip-Card-Effekt, den wir vermeiden wollen.
+    //
+    // Deshalb ist die Drehung jetzt auf ein kurzes Fenster am Anfang
+    // der Bewegung komprimiert (0–42% der Laufzeit) — sie ist damit
+    // im selben Zeitraum abgeschlossen, in dem auch die Position
+    // ihren Hauptweg zurücklegt. Die verbleibenden ~58% der Laufzeit
+    // sind reines Gleiten/Einschwingen ohne jede Drehung — die Zutat
+    // hat sich zu diesem Zeitpunkt bereits "aufgerichtet" und fügt
+    // sich nur noch ein, statt weiter sichtbar zu kippen. Bewusst
+    // ohne Überschwinger auf der Rotation selbst — das Nachwackeln
+    // trägt allein die Position, die Drehung bleibt ruhig.
+    const ROTATION_END = 0.42;
+    const angleLocal = clamp01(rawT / ROTATION_END);
+    const angleT = easeInOutCubic(angleLocal);
+    const a = pos.from.a + (pos.to.a - pos.from.a) * angleT;
+
+    if (cfg.lift) {
+      y -= cfg.lift * liftBump(rawT);
+    }
+
+    pos.current = { x, y, s, a };
+
+    ingredientEl.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${s.toFixed(4)})`;
+    flipEl.style.transform = `rotateX(${a.toFixed(2)}deg)`;
+
+    return now < entry.finishTime;
+  }
+
+  // -----------------------------------------------------------------
+  // Haupt-Loop — unverändert.
+  // -----------------------------------------------------------------
+  let rafId = null;
+
+  function tick() {
+    const now = performance.now();
+    let anyActive = false;
+    for (const entry of rig) {
+      const stillRunning = applyFrame(entry, now);
+      if (stillRunning) anyActive = true;
+    }
+    if (!anyActive) {
+      rafId = null;
+      if (state === STATES.OPENING || state === STATES.CLOSING) {
+        send("DONE");
+      }
+      return;
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function ensureLoopRunning() {
+    if (rafId === null) rafId = requestAnimationFrame(tick);
+  }
+
+  // -----------------------------------------------------------------
+  // Übergangstabelle — jetzt Hover-/Timer-basiert statt Klick-basiert:
+  //
+  //   CLOSED  --OPEN_REQUEST (mouseenter/Fokus auf den Burger)--> OPENING
+  //   OPENING --DONE----------------------------------------------> OPEN
+  //   OPENING --FORCE_CLOSE (Escape, Zugänglichkeits-Fallback)-----> CLOSING
+  //   OPEN    --IDLE_TIMEOUT (15s ohne Interaktion)----------------> CLOSING
+  //   OPEN    --FORCE_CLOSE-----------------------------------------> CLOSING
+  //   CLOSING --DONE-------------------------------------------------> CLOSED
+  //
+  // OPEN_REQUEST wird ausschließlich im Zustand CLOSED verarbeitet —
+  // während CLOSING existiert dafür kein Case, wodurch "keine neue
+  // Öffnungsanimation während des Schließens" automatisch gilt, ohne
+  // dass das an anderer Stelle extra geprüft werden muss.
+  // -----------------------------------------------------------------
+  function send(event) {
+    switch (state) {
+      case STATES.CLOSED:
+        if (event === "OPEN_REQUEST") enter(STATES.OPENING);
+        break;
+      case STATES.OPENING:
+        if (event === "DONE") enter(STATES.OPEN);
+        else if (event === "FORCE_CLOSE") enter(STATES.CLOSING);
+        break;
+      case STATES.OPEN:
+        if (event === "IDLE_TIMEOUT" || event === "FORCE_CLOSE") enter(STATES.CLOSING);
+        break;
+      case STATES.CLOSING:
+        if (event === "DONE") {
+          enter(STATES.CLOSED);
+          // Maus stand noch über dem Burger/der Navigation, als das
+          // Schließen endete — dann NICHT sofort wieder öffnen.
+          // Erst ein tatsächliches Verlassen (onStageLeave) hebt
+          // diese Sperre wieder auf.
+          if (insideStage) awaitingLeave = true;
+        }
+        break;
+    }
+  }
+
+  function enter(next) {
+    state = next;
+
+    const expanded = state === STATES.OPENING || state === STATES.OPEN;
+    triggerEl.setAttribute("aria-expanded", String(expanded));
+    triggerEl.setAttribute("aria-label", expanded ? "Menü schließen" : "Menü öffnen");
+    stageEl.classList.toggle("is-open", expanded);
+    document.body.classList.toggle("nav-open", expanded);
+
+    if (state === STATES.OPENING) {
+      stageEl.style.perspective = PERSPECTIVE_OPEN + "px";
+      startTransition(true);
+    } else if (state === STATES.CLOSING) {
+      stageEl.style.perspective = PERSPECTIVE_CLOSE + "px";
+      startTransition(false);
+    }
+  }
+
+  function startTransition(openTarget) {
+    const now = performance.now();
+    const mobile = isMobileLayout(); // einmal pro Übergang geprüft, siehe Kommentar an isMobileLayout()
+
+    if (reduceMotion) {
+      rig.forEach((entry) => {
+        const openCfg = mobile ? entry.cfg.openMobile : entry.cfg.open;
+        const target = openTarget ? openCfg : entry.cfg.closed;
+        entry.pos = { from: { ...target }, to: { ...target }, current: { ...target } };
+        entry.opening = openTarget;
+        entry.startTime = now;
+        entry.finishTime = now;
+        applyFrame(entry, now);
+      });
+      send("DONE");
+      return;
+    }
+
+    rig.forEach((entry) => {
+      const openCfg = mobile ? entry.cfg.openMobile : entry.cfg.open;
+      const target = openTarget ? openCfg : entry.cfg.closed;
+      entry.pos.from = { ...entry.pos.current };
+      entry.pos.to   = { ...target };
+      entry.opening  = openTarget;
+
+      const delay = openTarget ? entry.cfg.delay : entry.cfg.reverseDelay;
+      entry.startTime = now + delay;
+      entry.finishTime = entry.startTime + DURATION;
+    });
+
+    ensureLoopRunning();
+  }
+
+  // -----------------------------------------------------------------
+  // HOVER-TRACKING & INAKTIVITÄTS-TIMER
+  // -----------------------------------------------------------------
+  // Zwei unabhängig verfolgte Hover-Zonen, per Koordinaten-Abgleich
+  // auf jede Mausbewegung (nicht per CSS :hover/pointer-events) —
+  // dadurch funktioniert die Erkennung zuverlässig auch während
+  // CLOSING, wenn die Bühne bewusst nicht klickbar ist:
+  //
+  //   insideTrigger — nur die Fläche des geschlossenen Burger-Icons.
+  //                   Löst im Zustand CLOSED das Öffnen aus.
+  //   insideStage   — die gesamte Bühnenfläche (deckt die
+  //                   aufgefächerte Navigation ab). Steuert den
+  //                   15-Sekunden-Timer und die "erst verlassen, dann
+  //                   wieder betreten"-Sperre.
+  // -----------------------------------------------------------------
+  const IDLE_TIMEOUT_MS = 2000;
+
+  let insideTrigger = false;
+  let insideStage = false;
+  let awaitingLeave = false;
+  let idleTimerId = null;
+
+  function startIdleTimer() {
+    // Sicherheitsnetz bewusst nur für Desktop/Hover — auf Mobile gibt
+    // es explizites Tippen zum Schließen, kein zusätzlicher Timer.
+    if (isMobileLayout()) return;
+    clearTimeout(idleTimerId);
+    idleTimerId = setTimeout(() => {
+      idleTimerId = null;
+      send("IDLE_TIMEOUT");
+    }, IDLE_TIMEOUT_MS);
+  }
+
+  function cancelIdleTimer() {
+    clearTimeout(idleTimerId);
+    idleTimerId = null;
+  }
+
+  function onTriggerEnter() {
+    // Auf Mobile öffnet Tippen (siehe eigener Klick-Handler weiter
+    // unten), nicht Hover — synthetische mouseenter-Events mancher
+    // Touch-Browser sollen hier nicht zusätzlich auslösen.
+    if (isMobileLayout()) return;
+    if (state === STATES.CLOSED && !awaitingLeave) send("OPEN_REQUEST");
+  }
+
+  function onStageEnter() {
+    if (state === STATES.OPEN) cancelIdleTimer(); // Maus zurück, bevor 15s um sind
+  }
+
+  function onStageLeave() {
+    if (awaitingLeave) awaitingLeave = false; // die geforderte Sperre ist jetzt aufgehoben
+    if (state === STATES.OPEN) startIdleTimer(); // Timer läuft NUR während die Maus draußen ist
+  }
+
+  function checkHover(x, y) {
+    const t = triggerEl.getBoundingClientRect();
+    const s = stageEl.getBoundingClientRect();
+    const nowTrigger = x >= t.left && x <= t.right && y >= t.top && y <= t.bottom;
+    const nowStage   = x >= s.left && x <= s.right && y >= s.top && y <= s.bottom;
+
+    if (nowTrigger && !insideTrigger) { insideTrigger = true; onTriggerEnter(); }
+    else if (!nowTrigger && insideTrigger) { insideTrigger = false; }
+
+    if (nowStage && !insideStage) { insideStage = true; onStageEnter(); }
+    else if (!nowStage && insideStage) { insideStage = false; onStageLeave(); }
+  }
+
+  document.addEventListener("mousemove", (e) => checkHover(e.clientX, e.clientY));
+  document.addEventListener("mouseleave", () => {
+    // Maus hat das Browserfenster komplett verlassen — zählt als
+    // Verlassen beider Zonen.
+    if (insideStage) { insideStage = false; onStageLeave(); }
+    insideTrigger = false;
+  });
+
+  // Klick auf einen Nav-Link zählt als Interaktion (setzt den Timer
+  // zurück) — in der Praxis ohnehin meist redundant, da die Maus beim
+  // Klicken fast immer bereits innerhalb der Bühne steht und der
+  // Timer dadurch schon nicht läuft, aber als zusätzliche Absicherung.
+  // Die Links liegen jetzt direkt in den Zutaten-Karten (kein
+  // separater .bn-links-Wrapper mehr), daher horcht der Listener auf
+  // der gesamten Bühne statt auf einem eigenen Nav-Element.
+  stageEl.addEventListener("click", () => {
+    if (state === STATES.OPEN) cancelIdleTimer();
+  });
+
+  // -----------------------------------------------------------------
+  // TOUCH-INTERAKTION (Mobile) — dieselbe State Machine, dieselben
+  // Events (OPEN_REQUEST/FORCE_CLOSE) wie Desktop, nur ein anderer
+  // Auslöser: Tippen statt Hovern. Kein Inaktivitäts-Timer hier
+  // verdrahtet (bewusst, siehe startIdleTimer() oben).
+  //
+  // Trigger-Klick übernimmt beide Richtungen selbst (öffnen UND
+  // schließen), abhängig vom aktuellen Zustand — anders als bei Hover,
+  // wo onTriggerEnter() nur das Öffnen auslöst.
+  // -----------------------------------------------------------------
+  triggerEl.addEventListener("click", () => {
+    if (!isMobileLayout()) return;
+    if (state === STATES.CLOSED) send("OPEN_REQUEST");
+    else if (state === STATES.OPEN) send("FORCE_CLOSE");
+  });
+
+  // Klick/Tippen außerhalb der Bühne schließt (alle Displaygrößen), während geöffnet. triggerEl
+  // liegt selbst innerhalb von stageEl — ein Tap auf den Trigger zählt
+  // deshalb nie als "außerhalb" und kollidiert nicht mit obigem
+  // Handler (der zu diesem Zeitpunkt state bereits auf OPENING/CLOSING
+  // gesetzt hat, sodass diese Prüfung hier nicht mehr zutrifft).
+  document.addEventListener("click", (e) => {
+    if (state === STATES.OPEN && !stageEl.contains(e.target)) {
+      send("FORCE_CLOSE");
+    }
+  });
+
+  // -----------------------------------------------------------------
+  // BISS-ZUSTAND (Hover/Active) — reiner Asset-Austausch, ohne jede
+  // Geometrie- oder Opacity-Logik: pro interaktiver Zutat existiert
+  // genau ein <img>, dessen src-Attribut zwischen zwei vollständig
+  // eigenständigen, fertigen Dateien wechselt — z. B. patty.png
+  // (normal) und patty_bitten.png (Hover/Active). Mehr passiert hier
+  // nicht — keine zweite Kartenseite, kein CSS-Overlay, kein
+  // Ausschnitt/Sprite.
+  //
+  // Der Link umschließt das <img> jetzt direkt (statt getrennt in
+  // einem eigenen Nav-Element zu liegen) — die Bildsuche ist dadurch
+  // eine einfache Kind-Abfrage statt einer Kopplung über
+  // data-ingredient auf Bühnenebene.
+  // -----------------------------------------------------------------
+  stageEl.querySelectorAll(".bn-link[data-ingredient]").forEach((link) => {
+    const img = link.querySelector("img");
+    if (!img) return;
+
+    let hovering = false;
+    let pressing = false;
+
+    function updateSrc() {
+      img.src = (hovering || pressing) ? img.dataset.bite : img.dataset.normal;
+    }
+
+    link.addEventListener("mouseenter", () => { hovering = true; updateSrc(); });
+    link.addEventListener("mouseleave", () => { hovering = false; pressing = false; updateSrc(); });
+    link.addEventListener("mousedown",  () => { pressing = true; updateSrc(); });
+    link.addEventListener("mouseup",    () => { pressing = false; updateSrc(); });
+    // Tastatur-Parität: Fokus verhält sich wie Hover.
+    link.addEventListener("focus", () => { hovering = true; updateSrc(); });
+    link.addEventListener("blur",  () => { hovering = false; pressing = false; updateSrc(); });
+  });
+
+  // Tastatur-Zugänglichkeit (im Hover-Konzept oben nicht spezifiziert,
+  // aber notwendig, damit die Navigation auch ohne Maus erreichbar
+  // bleibt): Fokus auf den Trigger öffnet, Fokus innerhalb der
+  // Navigation hält sie offen, Fokus-Verlassen startet den Timer wie
+  // beim Hover, Escape schließt sofort.
+  triggerEl.addEventListener("focus", () => {
+    if (state === STATES.CLOSED && !awaitingLeave) send("OPEN_REQUEST");
+  });
+
+  stageEl.addEventListener("focusin", () => {
+    if (state === STATES.OPEN) cancelIdleTimer();
+  });
+
+  stageEl.addEventListener("focusout", (e) => {
+    if (state === STATES.OPEN && !stageEl.contains(e.relatedTarget)) startIdleTimer();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && (state === STATES.OPEN || state === STATES.OPENING)) {
+      send("FORCE_CLOSE");
+      triggerEl.focus();
+    }
+  });
+
+  const initNow = performance.now();
+  stageEl.style.perspective = PERSPECTIVE_OPEN + "px";
+  rig.forEach((entry) => {
+    entry.pos = { from: { ...entry.cfg.closed }, to: { ...entry.cfg.closed }, current: { ...entry.cfg.closed } };
+    entry.opening = true;
+    entry.startTime = initNow;
+    entry.finishTime = initNow;
+    applyFrame(entry, initNow);
+  });
+}
+
+initBurgerNav(document.getElementById("burger-nav-root"));
+</script>
+
+</body>
+</html>
