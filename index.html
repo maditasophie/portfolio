@@ -1380,5 +1380,155 @@ function initBurgerNav(root) {
 initBurgerNav(document.getElementById("burger-nav-root"));
 </script>
 
+<script>
+  /* Handschrift-Notizen blenden weich aus, sobald Headline oder Fließtext
+     beim Scrollen über sie laufen. FADE_PX = Überlappung in Pixeln, ab der
+     die Notiz komplett unsichtbar ist (größer = langsamer ausblenden).
+     MARGIN_DESKTOP/MARGIN_MOBILE = Vorlauf: so viele Pixel VOR der Berührung mit dem Text
+     beginnt das Ausblenden (größer = früher). Komplett unsichtbar ist die
+     Notiz bei Vorlauf − FADE_PX Pixeln Abstand zum Text. */
+  (function () {
+    var FADE_PX = 60;
+    var MARGIN_DESKTOP = 80;   // Tablet/Desktop
+    var MARGIN_MOBILE  = 20;   // Handy (<= 600px): kleiner, weil die Notizen dort
+                               // schon im Ruhezustand nah am Text sitzen
+    function marginPx() { return window.innerWidth <= 600 ? MARGIN_MOBILE : MARGIN_DESKTOP; }
+    var notes = Array.prototype.slice.call(document.querySelectorAll(".hero-note"));
+    var texts = Array.prototype.slice.call(
+      document.querySelectorAll(".hero-headline__line, .hero-body")
+    );
+    if (!notes.length || !texts.length) return;
+
+    function textRect(el) {
+      var range = document.createRange();
+      range.selectNodeContents(el);       // enge Textgrenzen statt Blockbreite
+      var b = range.getBoundingClientRect();
+      var MARGIN_PX = marginPx();
+      return {                            // nur vertikal um MARGIN_PX vergrößert (Vorlauf),
+        left:   b.left,                   // denn der Text läuft beim Scrollen von unten heran
+        top:    b.top    - MARGIN_PX,
+        right:  b.right,
+        bottom: b.bottom + MARGIN_PX,
+        width:  b.width,
+        height: b.height
+      };
+    }
+
+    /* Sichtbare Schrift/Pfeil-Fläche der PNGs als Anteil der Bildbreite/-höhe
+       [links, oben, rechts, unten]. Die PNGs haben transparenten Rand, der
+       nicht mitzählen soll. Bei neuen PNGs ggf. anpassen. */
+    var INK = {
+      "hero-note--resume": [0.012, 0.266, 0.987, 0.982],
+      "hero-note--menu":   [0.006, 0.159, 0.952, 0.891]
+    };
+    function inkRect(note) {
+      var r = note.getBoundingClientRect();
+      var ink = note.classList.contains("hero-note--resume") ? INK["hero-note--resume"]
+              : note.classList.contains("hero-note--menu")   ? INK["hero-note--menu"]
+              : [0, 0, 1, 1];
+      return {
+        left:   r.left + ink[0] * r.width,
+        top:    r.top  + ink[1] * r.height,
+        right:  r.left + ink[2] * r.width,
+        bottom: r.top  + ink[3] * r.height
+      };
+    }
+
+    function update() {
+      var boxes = texts.map(textRect).filter(function (b) {
+        return b.width > 0 && b.height > 0;   // ausgeblendete Variante überspringen
+      });
+      notes.forEach(function (note) {
+        var r = inkRect(note);
+        var deepest = 0;
+        boxes.forEach(function (b) {
+          var ox = Math.min(r.right, b.right) - Math.max(r.left, b.left);
+          var oy = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top);
+          if (ox > 0 && oy > 0) deepest = Math.max(deepest, Math.min(ox, oy));
+        });
+        note.style.opacity = String(1 - Math.min(deepest / FADE_PX, 1));
+      });
+    }
+
+    var ticking = false;
+    function schedule() {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(function () { ticking = false; update(); });
+    }
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    window.addEventListener("load", update);
+    update();
+  })();
+</script>
+
+<script>
+  /* Nur Handy (<= 600px): Beim Scrollen blenden Daumen, Herz, Headline und
+     Fließtext weich aus, sobald sie nach oben in den Bereich von Receipt,
+     Kontaktdaten und Burger-Icon laufen. Per Maske, also pixelgenau: nur der
+     Teil, der unter die Kopfzeile ragt, wird durchsichtig.
+     HEADER_GAP = Lage des Verlaufs relativ zur Unterkante der Kopfzeile (negativ = weiter nach oben).
+     FADE_PX    = Länge des Übergangs (größer = langsamer ausblenden). */
+  (function () {
+    var HEADER_GAP = -30;
+    var FADE_PX = 150;
+    var MIN_ALPHA = 0.1;    // Deckkraft ganz oben (0.1 = 10 %); 0 = komplett unsichtbar
+    var items = Array.prototype.slice.call(document.querySelectorAll(
+      ".hero-thumb, .hero-heart, .hero-headline__line, .hero-body"));
+    var blockers = Array.prototype.slice.call(document.querySelectorAll(
+      ".bn-resume-link img, .page-contact"));
+    if (!items.length) return;
+
+    function setMask(el, value) {
+      el.style.webkitMaskImage = value;
+      el.style.maskImage = value;
+    }
+
+    function update() {
+      if (window.innerWidth > 600) {          // Tablet/Desktop: nichts tun
+        items.forEach(function (el) { setMask(el, ""); });
+        return;
+      }
+      var headerBottom = 0;
+      blockers.forEach(function (b) {
+        var r = b.getBoundingClientRect();
+        if (r.width > 0) headerBottom = Math.max(headerBottom, r.bottom);
+      });
+      var burger = document.querySelector(".bn-ingredient img, .bn-ingredient");
+      var stage = document.querySelector(".bn-stage");
+      if (burger && !(stage && stage.classList.contains("is-open"))) {
+        headerBottom = Math.max(headerBottom, burger.getBoundingClientRect().bottom);
+      }
+      var edge = headerBottom + HEADER_GAP;   // darüber: komplett unsichtbar
+      items.forEach(function (el) {
+        var r = el.getBoundingClientRect();
+        if (r.height === 0 || r.top >= edge + FADE_PX) { setMask(el, ""); return; }
+        var a = edge - r.top;                 // Maskenstart in Element-Pixeln
+        /* Weicher Verlauf: MIN_ALPHA (oben) → 100 % über FADE_PX, mit sanftem
+           Ein-/Auslauf (smoothstep), keine harte Kante. */
+        var stops = [];
+        for (var i = 0; i <= 8; i++) {
+          var t = i / 8;
+          var alpha = MIN_ALPHA + (1 - MIN_ALPHA) * t * t * (3 - 2 * t);
+          stops.push("rgba(0,0,0," + alpha.toFixed(3) + ") " + (a + t * FADE_PX).toFixed(1) + "px");
+        }
+        var m = "linear-gradient(to bottom, rgba(0,0,0," + MIN_ALPHA + ") " + a + "px, " + stops.join(", ") + ")";
+        setMask(el, m);
+      });
+    }
+
+    var ticking = false;
+    function schedule() {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(function () { ticking = false; update(); });
+    }
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    window.addEventListener("load", update);
+    update();
+  })();
+</script>
 </body>
 </html>
