@@ -396,7 +396,7 @@
     .hero { --hero-text-inset: 32px; }
   }
   @media (max-width: 600px) {
-    .hero { --hero-text-inset: 16px; padding-top: 304px; padding-bottom: 32px; } /* Mobile: weitere +32px */
+    .hero { --hero-text-inset: 16px; padding-top: 344px; padding-bottom: 32px; } /* Mobile: weitere +32px */
 
     .hero-headline--narrow {
       line-height: 1.14;
@@ -1391,7 +1391,7 @@ initBurgerNav(document.getElementById("burger-nav-root"));
   (function () {
     var FADE_PX = 60;
     var MARGIN_DESKTOP = 80;   // Tablet/Desktop
-    var MARGIN_MOBILE  = 20;   // Handy (<= 600px): kleiner, weil die Notizen dort
+    var MARGIN_MOBILE  = 50;   // Handy (<= 600px): kleiner, weil die Notizen dort
                                // schon im Ruhezustand nah am Text sitzen
     function marginPx() { return window.innerWidth <= 600 ? MARGIN_MOBILE : MARGIN_DESKTOP; }
     var notes = Array.prototype.slice.call(document.querySelectorAll(".hero-note"));
