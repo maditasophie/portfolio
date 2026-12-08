@@ -1472,8 +1472,10 @@ initBurgerNav(document.getElementById("burger-nav-root"));
      HEADER_GAP = Lage des Verlaufs relativ zur Unterkante der Kopfzeile (negativ = weiter nach oben).
      FADE_PX    = Länge des Übergangs (größer = langsamer ausblenden). */
   (function () {
-    var HEADER_GAP = -30;
-    var FADE_PX = 150;
+    var HEADER_GAP = -30;       // Handy
+    var FADE_PX_MOBILE = 150;   // Handy
+    var HEADER_GAP_WIDE = -60;  // Tablet/Desktop (> 600px)
+    var FADE_PX_WIDE = 40;      // Tablet/Desktop: kurzer Übergang
     var MIN_ALPHA = 0.1;    // Deckkraft ganz oben (0.1 = 10 %); 0 = komplett unsichtbar
     var items = Array.prototype.slice.call(document.querySelectorAll(
       ".hero-thumb, .hero-heart, .hero-headline__line, .hero-body"));
@@ -1487,10 +1489,7 @@ initBurgerNav(document.getElementById("burger-nav-root"));
     }
 
     function update() {
-      if (window.innerWidth > 600) {          // Tablet/Desktop: nichts tun
-        items.forEach(function (el) { setMask(el, ""); });
-        return;
-      }
+      
       var headerBottom = 0;
       blockers.forEach(function (b) {
         var r = b.getBoundingClientRect();
@@ -1501,7 +1500,9 @@ initBurgerNav(document.getElementById("burger-nav-root"));
       if (burger && !(stage && stage.classList.contains("is-open"))) {
         headerBottom = Math.max(headerBottom, burger.getBoundingClientRect().bottom);
       }
-      var edge = headerBottom + HEADER_GAP;   // darüber: komplett unsichtbar
+      var wide = window.innerWidth > 600;
+      var FADE_PX = wide ? FADE_PX_WIDE : FADE_PX_MOBILE;
+      var edge = headerBottom + (wide ? HEADER_GAP_WIDE : HEADER_GAP);   // darüber: komplett unsichtbar
       items.forEach(function (el) {
         var r = el.getBoundingClientRect();
         if (r.height === 0 || r.top >= edge + FADE_PX) { setMask(el, ""); return; }
