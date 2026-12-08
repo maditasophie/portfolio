@@ -396,19 +396,9 @@
     .hero { --hero-text-inset: 32px; }
   }
   @media (max-width: 600px) {
-    .hero { --hero-text-inset: 16px; padding-top: 304px; padding-bottom: 32px; } /* Mobile: weitere +32px */
+    .hero { --hero-text-inset: 16px; padding-top: 404px; padding-bottom: 32px; } /* Mobile: weitere +32px */
 
-    .hero-headline--narrow { /* Tablets (Hoch- und Querformat): Headline, Text, Daumen und Herz ein
-   Stueck tiefer (+100px, Standard 272px).
-     Breite 601-1100px: alle Tablets im Hochformat inkl. iPad Pro 13"
-     Breite 1101-1400px nur bei Touch-Geraeten (pointer: coarse): Tablets im
-       Querformat (z. B. 1180x820, 1366x1024, 1376x1032). So bleiben
-       Laptops und Desktops in diesen Breiten unveraendert.
-   Wert 304px nach Bedarf aendern. */
-@media (min-width: 601px) and (max-width: 1100px),
-       (min-width: 1101px) and (max-width: 1400px) and (pointer: coarse) {
-  .hero { padding-top: 372px; }
-}
+    .hero-headline--narrow {
       line-height: 1.14;
     }
   }
